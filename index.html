@@ -46,9 +46,9 @@ button:disabled{opacity:.7;cursor:progress}
     const ab = new AbortController(); let uhr; const wach = () => { clearTimeout(uhr); uhr = setTimeout(() => ab.abort(), 20000); };
     prozent = 0; wach();
     try {
-      const r = await fetch("daten.bin?v=2a19858d6648", { signal: ab.signal });
+      const r = await fetch("daten.bin?v=9860216bc835", { signal: ab.signal });
       if (!r.ok) throw 0;
-      const ganz = new Uint8Array(4081027), leser = r.body.getReader(); let n = 0;
+      const ganz = new Uint8Array(4083362), leser = r.body.getReader(); let n = 0;
       for (;;) { const { done, value } = await leser.read(); if (done) break; ganz.set(value, n); n += value.length; prozent = Math.floor(n / ganz.length * 100); wach(); zeige(); }
       if (n !== ganz.length) throw 0;
       return ganz.buffer;
