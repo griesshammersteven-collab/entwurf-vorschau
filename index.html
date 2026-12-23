@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="referrer" content="no-referrer">
+<title>Geschützter Entwurf</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;min-height:100svh;display:grid;place-items:center;padding:24px;background:#eef2e6;color:#233024;font:17px/1.5 system-ui,sans-serif}
+form{width:min(400px,100%);background:#fff;border-radius:18px;padding:28px 24px}
+h1{margin:0 0 6px;font-size:25px;line-height:1.2}
+p{margin:0 0 18px}
+label{display:block;font-weight:600;margin-bottom:6px}
+input[type=password],input[type=text]{width:100%;height:50px;padding:0 14px;border:1px solid #7b8570;border-radius:12px;font:inherit}
+.zeigen{display:flex;gap:10px;align-items:center;min-height:44px;margin:4px 0 0;font-weight:400}
+.zeigen input{width:20px;height:20px;accent-color:#48641f}
+button{width:100%;min-height:50px;margin-top:8px;border:0;border-radius:12px;background:#2f4714;color:#fff;font:600 17px system-ui,sans-serif;cursor:pointer;touch-action:manipulation}
+button:disabled{opacity:.7;cursor:progress}
+:focus-visible{outline:3px solid #48641f;outline-offset:2px}
+#m{margin:0;color:#a02316}
+#m:not(:empty){margin-bottom:14px}
+</style>
+</head>
+<body>
+<form>
+<h1>Geschützter Entwurf</h1>
+<p>Öffne bitte den vollständigen Link, den du bekommen hast, oder gib hier das Passwort ein.</p>
+<p id="m" role="alert"></p>
+<label for="p">Passwort</label>
+<input id="p" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="go" required aria-describedby="m">
+<label class="zeigen"><input id="z" type="checkbox">Passwort anzeigen</label>
+<button>Entwurf öffnen</button>
+<noscript>Bitte JavaScript einschalten, sonst lässt sich der Entwurf nicht öffnen.</noscript>
+</form>
+<script>
+(() => {
+  const $ = (s) => document.querySelector(s), feld = $("#p"), knopf = $("button"), m = $("#m"), MERK = "entwurf-zugang";
+  const merken = (v) => { try { if (v === undefined) return sessionStorage.getItem(MERK); v ? sessionStorage.setItem(MERK, v) : sessionStorage.removeItem(MERK); } catch { return null; } };
+  $("#z").onchange = (e) => { feld.type = e.target.checked ? "text" : "password"; };
+  // Paket schon während der Eingabe laden. Kommen 20 Sekunden lang keine Daten, gilt die Verbindung als abgebrochen.
+  let paket, prozent = 0, wartet = false;
+  const zeige = () => { if (wartet) knopf.textContent = prozent < 100 ? "Wird geladen, " + prozent + " %" : "Wird geöffnet"; };
+  async function lade() {
+    const ab = new AbortController(); let uhr; const wach = () => { clearTimeout(uhr); uhr = setTimeout(() => ab.abort(), 20000); };
+    prozent = 0; wach();
+    try {
+      const r = await fetch("daten.bin?v=2a19858d6648", { signal: ab.signal });
+      if (!r.ok) throw 0;
+      const ganz = new Uint8Array(4081027), leser = r.body.getReader(); let n = 0;
+      for (;;) { const { done, value } = await leser.read(); if (done) break; ganz.set(value, n); n += value.length; prozent = Math.floor(n / ganz.length * 100); wach(); zeige(); }
+      if (n !== ganz.length) throw 0;
+      return ganz.buffer;
+    } finally { clearTimeout(uhr); }
+  }
+  const hole = () => { if (!paket) { paket = lade(); paket.catch(() => { paket = null; }); } return paket; };
+  hole();
+  async function oeffne(pw) {
+    knopf.disabled = wartet = true; m.textContent = ""; zeige();
+    let text = "", daten;
+    try { daten = await hole(); }
+    catch { text = "Der Entwurf konnte nicht geladen werden. Prüfe deine Verbindung und versuche es noch einmal."; }
+    if (!text) try {
+      const roh = await crypto.subtle.importKey("raw", new TextEncoder().encode(pw), "PBKDF2", false, ["deriveKey"]);
+      const key = await crypto.subtle.deriveKey({ name: "PBKDF2", hash: "SHA-256", salt: daten.slice(0, 16), iterations: 600000 }, roh, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+      const klar = await crypto.subtle.decrypt({ name: "AES-GCM", iv: daten.slice(16, 28) }, key, daten.slice(28));
+      const n = new DataView(klar).getUint32(0), kopf = JSON.parse(new TextDecoder().decode(new Uint8Array(klar, 4, n)));
+      let ab = 4 + n; window.__BILD = {};
+      for (const [name, l] of kopf.bilder) { window.__BILD[name] = URL.createObjectURL(new Blob([new Uint8Array(klar, ab, l)], { type: "image/webp" })); ab += l; }
+      merken(pw); window.__SCHLUESSEL = pw;
+      document.open(); document.write(kopf.html); document.close();
+      return;
+    } catch { merken(""); text = "Das Passwort stimmt nicht. Prüfe es und versuche es noch einmal."; }
+    m.textContent = text; knopf.disabled = wartet = false; knopf.textContent = "Entwurf öffnen"; feld.focus(); m.scrollIntoView({ block: "nearest" });
+  }
+  $("form").onsubmit = (e) => { e.preventDefault(); oeffne(feld.value.toLowerCase().replace(/[^a-z0-9]/g, "")); };
+  // Steht der Schlüssel im Link hinter #k=, geht es ohne Eingabe weiter
+  const start = () => { const k = new URLSearchParams(location.hash.slice(1)).get("k") || merken(); if (k) oeffne(k.toLowerCase().replace(/[^a-z0-9]/g, "")); };
+  onhashchange = () => { if (!window.__BILD) start(); };
+  start();
+})();
+</script>
+</body>
+</html>
